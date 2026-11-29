@@ -1,0 +1,73 @@
+erDiagram
+    %% UK Train Rides - Star Schema
+    %% Fact table in center, dimensions around it
+
+    DIM_DATE ||--o{ FACT_TICKETS : "purchase_date_id (1..N)"
+    DIM_DATE ||--o{ FACT_TICKETS : "journey_date_id (1..N)"
+    DIM_STATION ||--o{ FACT_TICKETS : "departure_station_id (1..N)"
+    DIM_STATION ||--o{ FACT_TICKETS : "arrival_station_id (1..N)"
+    DIM_TICKET ||--o{ FACT_TICKETS : "ticket_id (1..N)"
+    DIM_PAYMENT ||--o{ FACT_TICKETS : "payment_id (1..N)"
+    DIM_PURCHASE ||--o{ FACT_TICKETS : "purchase_id (1..N)"
+    DIM_RAILCARD ||--o{ FACT_TICKETS : "railcard_id (1..N)"
+    DIM_STATUS ||--o{ FACT_TICKETS : "status_id (1..N)"
+
+    DIM_DATE {
+        INT date_id PK
+        DATE full_date
+        VARCHAR(10) day_name
+        INT month_num
+        VARCHAR(10) month_name
+        BOOLEAN is_weekend
+    }
+
+    DIM_STATION {
+        INT station_id PK
+        VARCHAR(100) station_name
+    }
+
+    DIM_TICKET {
+        INT ticket_id PK
+        VARCHAR(50) ticket_type
+        VARCHAR(20) ticket_class
+    }
+
+    DIM_PAYMENT {
+        INT payment_id PK
+        VARCHAR(30) payment_method
+    }
+
+    DIM_PURCHASE {
+        INT purchase_id PK
+        VARCHAR(20) purchase_type
+    }
+
+    DIM_RAILCARD {
+        INT railcard_id PK
+        VARCHAR(30) railcard_name
+    }
+
+    DIM_STATUS {
+        INT status_id PK
+        VARCHAR(20) journey_status
+        VARCHAR(50) reason_for_delay
+    }
+
+    FACT_TICKETS {
+        INT transaction_id PK
+        INT purchase_date_id FK
+        INT journey_date_id FK
+        INT departure_station_id FK
+        INT arrival_station_id FK
+        INT ticket_id FK
+        INT payment_id FK
+        INT purchase_id FK
+        INT railcard_id FK
+        INT status_id FK
+        TIME departure_time
+        TIME arrival_time
+        TIME actual_arrival_time
+        DECIMAL(10,2) price
+        DECIMAL(5,2) delay_minutes
+        BOOLEAN refund_requested
+    }
