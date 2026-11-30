@@ -1,0 +1,16 @@
+﻿.venv/
+venv/
+**/.venv/
+**/venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+catboost_info/
+**/catboost_info/
+.ipynb_checkpoints/
+**/.ipynb_checkpoints/
+_trash/
+data/model_ready/refund/*.csv
+data/model_ready/forecasting/*.csv
+reports/*.json
+*.twbx
