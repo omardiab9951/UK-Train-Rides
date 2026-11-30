@@ -5,7 +5,7 @@
     "in-memory daily journey revenue"
   ],
   "outputs": {
-    "journey_demand_features.csv": {
+    "journey_demand_features_v2.csv": {
       "rows": 121,
       "date_range": [
         "2024-01-01",
@@ -23,7 +23,9 @@
       "predictor_fields": [
         "day_of_month",
         "day_of_week",
-        "month",
+        "is_bank_holiday",
+        "is_suspicious_day",
+        "is_weekend",
         "target_lag_1",
         "target_lag_14",
         "target_lag_7",
@@ -40,7 +42,7 @@
         "target_rolling_mean_prev_14": 14
       }
     },
-    "class_demand_features.csv": {
+    "class_demand_features_v2.csv": {
       "rows": 242,
       "date_range": [
         "2024-01-01",
@@ -59,7 +61,9 @@
         "Ticket Class",
         "day_of_month",
         "day_of_week",
-        "month",
+        "is_bank_holiday",
+        "is_suspicious_day",
+        "is_weekend",
         "target_lag_1",
         "target_lag_14",
         "target_lag_7",
@@ -76,7 +80,7 @@
         "target_rolling_mean_prev_14": 28
       }
     },
-    "journey_revenue_features.csv": {
+    "journey_revenue_features_v2.csv": {
       "rows": 121,
       "date_range": [
         "2024-01-01",
@@ -94,7 +98,9 @@
       "predictor_fields": [
         "day_of_month",
         "day_of_week",
-        "month",
+        "is_bank_holiday",
+        "is_suspicious_day",
+        "is_weekend",
         "target_lag_1",
         "target_lag_14",
         "target_lag_7",
@@ -119,8 +125,7 @@
   },
   "calendar_features": [
     "day_of_week",
-    "day_of_month",
-    "month"
+    "day_of_month"
   ],
   "lag_features": [
     "target_lag_1",
@@ -132,14 +137,16 @@
     "target_rolling_mean_prev_14"
   ],
   "predictor_fields": [
-    "day_of_week",
     "day_of_month",
-    "month",
+    "day_of_week",
+    "is_bank_holiday",
+    "is_suspicious_day",
+    "is_weekend",
     "target_lag_1",
-    "target_lag_7",
     "target_lag_14",
-    "target_rolling_mean_prev_7",
-    "target_rolling_mean_prev_14"
+    "target_lag_7",
+    "target_rolling_mean_prev_14",
+    "target_rolling_mean_prev_7"
   ],
   "random_split_used": false,
   "learned_transformations_fitted": false,

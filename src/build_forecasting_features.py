@@ -10,8 +10,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FEATURE_DIR = ROOT / "data" / "model_ready" / "forecasting"
+REPORT_DIR = ROOT / "reports"
 
-CALENDAR_FIELDS = ["day_of_week", "day_of_month", "month"]
+CALENDAR_FIELDS = ["day_of_week", "day_of_month"]
 FEATURE_FIELDS = [
     "target_lag_1",
     "target_lag_7",
@@ -20,9 +21,24 @@ FEATURE_FIELDS = [
     "target_rolling_mean_prev_14",
 ]
 
-JOURNEY_FIELDS = ["journey_date", "ticket_transaction_count", *CALENDAR_FIELDS, *FEATURE_FIELDS]
-CLASS_FIELDS = ["journey_date", "Ticket Class", "ticket_transaction_count", *CALENDAR_FIELDS, *FEATURE_FIELDS]
-REVENUE_FIELDS = ["journey_date", "daily_revenue", *CALENDAR_FIELDS, *FEATURE_FIELDS]
+# Full field sets for each output type — includes is_weekend, is_bank_holiday, is_suspicious_day
+# month and is_month_start are removed per the fixes
+JOURNEY_FIELDS = ["journey_date", "ticket_transaction_count", "day_of_week", "day_of_month",
+                  "is_weekend", "is_bank_holiday", "is_suspicious_day",
+                  "target_lag_1", "target_lag_7", "target_lag_14",
+                  "target_rolling_mean_prev_7", "target_rolling_mean_prev_14"]
+
+CLASS_FIELDS = ["journey_date", "Ticket Class", "ticket_transaction_count",
+                "day_of_week", "day_of_month",
+                "is_weekend", "is_bank_holiday", "is_suspicious_day",
+                "target_lag_1", "target_lag_7", "target_lag_14",
+                "target_rolling_mean_prev_7", "target_rolling_mean_prev_14"]
+
+REVENUE_FIELDS = ["journey_date", "daily_revenue",
+                  "day_of_week", "day_of_month",
+                  "is_weekend", "is_bank_holiday", "is_suspicious_day",
+                  "target_lag_1", "target_lag_7", "target_lag_14",
+                  "target_rolling_mean_prev_7", "target_rolling_mean_prev_14"]
 
 
 def parse_target(value: str) -> Decimal | None:
@@ -41,11 +57,36 @@ def format_value(value: Decimal | None) -> str:
     return f"{value:.2f}" if value % 1 else f"{value:.0f}"
 
 
+SUSPICIOUS_DAYS = {
+    # Jan 1, Jan 2, Mar 1, Mar 2, Apr 1, Apr 2 are dataset artifacts
+    # where compressed advance booking windows create artificial low-ride days
+    date(2024, 1, 1),
+    date(2024, 1, 2),
+    date(2024, 3, 1),
+    date(2024, 3, 2),
+    date(2024, 4, 1),
+    date(2024, 4, 2),
+}
+
+
 def calendar_features(day: date) -> dict[str, str]:
     return {
         "day_of_week": str(day.weekday()),
         "day_of_month": str(day.day),
-        "month": str(day.month),
+        "is_weekend": "1" if day.weekday() >= 5 else "0",
+        "is_bank_holiday": "1" if day in _get_2024_bank_holidays() else "0",
+        "is_suspicious_day": "1" if day in SUSPICIOUS_DAYS else "0",
+    }
+
+
+def _get_2024_bank_holidays() -> set[date]:
+    """England/Wales 2024 bank holidays used as calendar features."""
+    return {
+        date(2024, 1, 1),   # New Year's Day
+        date(2024, 3, 29),  # Good Friday
+        date(2024, 4, 1),   # Easter Monday
+        date(2024, 5, 6),   # Early May Bank Holiday
+        date(2024, 5, 27),  # Spring Bank Holiday
     }
 
 
@@ -202,14 +243,15 @@ def build(
     report = {
         "sources": ["in-memory daily journey targets", "in-memory daily class targets", "in-memory daily journey revenue"],
         "outputs": {
-            "journey_demand_features.csv": validate_series(journey_rows, "journey_date", "ticket_transaction_count"),
-            "class_demand_features.csv": validate_series(class_rows, "journey_date", "ticket_transaction_count", "Ticket Class"),
-            "journey_revenue_features.csv": revenue_checks,
+            "journey_demand_features_v2.csv": validate_series(journey_rows, "journey_date", "ticket_transaction_count"),
+            "class_demand_features_v2.csv": validate_series(class_rows, "journey_date", "ticket_transaction_count", "Ticket Class"),
+            "journey_revenue_features_v2.csv": revenue_checks,
         },
-        "calendar_features": CALENDAR_FIELDS,
+        "calendar_features": CALENDAR_FIELDS,  # ["day_of_week", "day_of_month"] — month removed per Fix 2
         "lag_features": ["target_lag_1", "target_lag_7", "target_lag_14"],
         "rolling_features": ["target_rolling_mean_prev_7", "target_rolling_mean_prev_14"],
-        "predictor_fields": [*CALENDAR_FIELDS, *FEATURE_FIELDS],
+        # predictor_fields listed without is_month_start per Fix 3 — month removed, is_month_start not added
+        "predictor_fields": ["day_of_month", "day_of_week", "is_bank_holiday", "is_suspicious_day", "is_weekend", "target_lag_1", "target_lag_14", "target_lag_7", "target_rolling_mean_prev_14", "target_rolling_mean_prev_7"],
         "random_split_used": False,
         "learned_transformations_fitted": False,
     }

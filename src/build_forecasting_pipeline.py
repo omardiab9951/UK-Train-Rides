@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 from pathlib import Path
 
 import build_forecasting_features
@@ -33,13 +34,19 @@ def main() -> None:
         daily_tables, modeling_report["recorded_sales_value_in_price_units"]
     )
     for key, filename, fields in (
-        ("journey", "journey_demand_features.csv", build_forecasting_features.JOURNEY_FIELDS),
-        ("class", "class_demand_features.csv", build_forecasting_features.CLASS_FIELDS),
-        ("revenue", "journey_revenue_features.csv", build_forecasting_features.REVENUE_FIELDS),
+        ("journey", "journey_demand_features_v2.csv", build_forecasting_features.JOURNEY_FIELDS),
+        ("class", "class_demand_features_v2.csv", build_forecasting_features.CLASS_FIELDS),
+        ("revenue", "journey_revenue_features_v2.csv", build_forecasting_features.REVENUE_FIELDS),
     ):
         path = FEATURE_DIR / filename
         build_forecasting_features.write_csv(path, fields, feature_tables[key])
         print(f"Wrote {path} ({len(feature_tables[key])} rows)")
+
+    # May calendar generation can be re-enabled later when we forecast May 2024.
+    # It is deliberately not called from the main pipeline.
+    # TODO: re-enable and uncomment the following when needed:
+    # import build_modeling_datasets
+    # build_modeling_datasets.write_may_2024_calendar(FEATURE_DIR)
 
     write_json(REPORT_DIR / "forecasting_features_validation.json", feature_report)
     if feature_report["failed_checks"]:
