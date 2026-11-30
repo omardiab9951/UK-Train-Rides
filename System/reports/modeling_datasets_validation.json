@@ -1,0 +1,52 @@
+{
+  "source": "in-memory prepared transaction rows",
+  "source_rows": 31653,
+  "journey_date_range": [
+    "2024-01-01",
+    "2024-04-30"
+  ],
+  "purchase_date_range": [
+    "2023-12-08",
+    "2024-04-30"
+  ],
+  "ticket_classes": [
+    "First Class",
+    "Standard"
+  ],
+  "usable_price_transactions": 31653,
+  "recorded_sales_value_in_price_units": "741921.00",
+  "output_rows": {
+    "daily_journey_demand.csv": 121,
+    "daily_class_demand.csv": 242,
+    "daily_journey_revenue": 121
+  },
+  "checks": {
+    "journey_output_rows_match_calendar": true,
+    "class_output_rows_match_calendar_times_classes": true,
+    "revenue_output_rows_match_journey_calendar": true,
+    "revenue_dates_match_journey_calendar": true,
+    "journey_count_reconciles_to_source": true,
+    "class_count_reconciles_to_source": true,
+    "revenue_transaction_count_reconciles_to_source": true,
+    "usable_price_count_reconciles_to_source": true,
+    "revenue_sum_reconciles_to_source_prices": true,
+    "ticket_classes_are_readable": true,
+    "no_missing_journey_dates": true,
+    "no_missing_class_dates_or_labels": true,
+    "no_missing_revenue_dates": true,
+    "no_missing_daily_revenue": true,
+    "post_journey_fields_excluded_from_outputs": true,
+    "transaction_id_excluded_from_outputs": true,
+    "no_predictors_created": true
+  },
+  "failed_checks": [],
+  "predictor_fields": [],
+  "post_journey_fields_excluded_from_predictors": [
+    "Actual Arrival Time",
+    "Actual Duration Minutes",
+    "Delay Minutes",
+    "Journey Status",
+    "Reason for Delay",
+    "Refund Request"
+  ]
+}

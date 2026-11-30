@@ -1,0 +1,123 @@
+{
+  "journey_demand_features_v2.csv": {
+    "rows": 121,
+    "date_range": [
+      "2024-01-01",
+      "2024-04-30"
+    ],
+    "target_field": "ticket_transaction_count",
+    "target_date_values_excluded_from_features": true,
+    "lag_sources_are_strictly_earlier": true,
+    "rolling_windows_end_before_target_date": true,
+    "dates_sorted": true,
+    "no_missing_dates": true,
+    "no_missing_target_values": true,
+    "forbidden_predictor_fields_absent": true,
+    "forbidden_predictor_fields": [],
+    "predictor_fields": [
+      "day_of_month",
+      "day_of_week",
+      "is_bank_holiday",
+      "is_month_start",
+      "is_suspicious_day",
+      "is_weekend",
+      "target_lag_1",
+      "target_lag_14",
+      "target_lag_7",
+      "target_rolling_mean_prev_14",
+      "target_rolling_mean_prev_7"
+    ],
+    "missing_lag_values": {
+      "target_lag_1": 1,
+      "target_lag_7": 7,
+      "target_lag_14": 14
+    },
+    "missing_rolling_values": {
+      "target_rolling_mean_prev_7": 7,
+      "target_rolling_mean_prev_14": 14
+    }
+  },
+  "class_demand_features_v2.csv": {
+    "rows": 242,
+    "date_range": [
+      "2024-01-01",
+      "2024-04-30"
+    ],
+    "target_field": "ticket_transaction_count",
+    "target_date_values_excluded_from_features": true,
+    "lag_sources_are_strictly_earlier": true,
+    "rolling_windows_end_before_target_date": true,
+    "dates_sorted": true,
+    "no_missing_dates": true,
+    "no_missing_target_values": true,
+    "forbidden_predictor_fields_absent": true,
+    "forbidden_predictor_fields": [],
+    "predictor_fields": [
+      "Ticket Class",
+      "day_of_month",
+      "day_of_week",
+      "is_bank_holiday",
+      "is_month_start",
+      "is_suspicious_day",
+      "is_weekend",
+      "target_lag_1",
+      "target_lag_14",
+      "target_lag_7",
+      "target_rolling_mean_prev_14",
+      "target_rolling_mean_prev_7"
+    ],
+    "missing_lag_values": {
+      "target_lag_1": 2,
+      "target_lag_7": 14,
+      "target_lag_14": 28
+    },
+    "missing_rolling_values": {
+      "target_rolling_mean_prev_7": 14,
+      "target_rolling_mean_prev_14": 28
+    }
+  },
+  "journey_revenue_features_v2.csv": {
+    "rows": 121,
+    "date_range": [
+      "2024-01-01",
+      "2024-04-30"
+    ],
+    "target_field": "daily_revenue",
+    "target_date_values_excluded_from_features": true,
+    "lag_sources_are_strictly_earlier": true,
+    "rolling_windows_end_before_target_date": true,
+    "dates_sorted": true,
+    "no_missing_dates": true,
+    "no_missing_target_values": true,
+    "forbidden_predictor_fields_absent": true,
+    "forbidden_predictor_fields": [],
+    "predictor_fields": [
+      "day_of_month",
+      "day_of_week",
+      "is_bank_holiday",
+      "is_month_start",
+      "is_suspicious_day",
+      "is_weekend",
+      "target_lag_1",
+      "target_lag_14",
+      "target_lag_7",
+      "target_rolling_mean_prev_14",
+      "target_rolling_mean_prev_7"
+    ],
+    "missing_lag_values": {
+      "target_lag_1": 1,
+      "target_lag_7": 7,
+      "target_lag_14": 14
+    },
+    "missing_rolling_values": {
+      "target_rolling_mean_prev_7": 7,
+      "target_rolling_mean_prev_14": 14
+    },
+    "row_count_matches_journey_calendar": true,
+    "dates_match_journey_demand": true,
+    "target_sum": "741921.00",
+    "target_sum_reconciles_to_source_prices": true
+  },
+  "class_totals_match_journey": true,
+  "revenue_total_correct": true
+}

@@ -1,0 +1,25 @@
+{
+  "source_rows": 31653,
+  "output_rows": 31653,
+  "source_unique_transaction_ids": 31653,
+  "output_unique_transaction_ids": 31653,
+  "cancelled_rows": 1880,
+  "cancelled_missing_actual_arrival": 1880,
+  "overnight_rows": 961,
+  "status_arrival_discrepancies": 18,
+  "negative_scheduled_duration_rows": 0,
+  "negative_actual_duration_rows": 0,
+  "checks": {
+    "row_count_preserved": true,
+    "transaction_ids_unique": true,
+    "transaction_ids_preserved": true,
+    "ticket_class_retained": true,
+    "dates_retained": true,
+    "cancelled_actual_arrival_filled": true,
+    "cancelled_delay_filled": true,
+    "cancelled_actual_duration_filled": true,
+    "negative_scheduled_duration": true,
+    "negative_actual_duration": true
+  },
+  "failed_checks": []
+}
