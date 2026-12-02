@@ -1,315 +1,231 @@
-from datetime import datetime, time, timedelta
+from datetime import date
 from pathlib import Path
 
 import joblib
 import pandas as pd
-import numpy as np
+import sklearn
 import streamlit as st
-import traceback
 
-
-from src import preprocessor
-from src.preprocessor import build_preprocessor_pipeline
-from src.columns import DASHBOARD_ONLY_COLUMNS
 
 ROOT = Path(__file__).resolve().parent
-MODEL_PATH = ROOT / "models" / "catboost_railway_model.joblib"
-CLEANED_DATA_PATH = ROOT / "data" / "cleaned" / "cleaned_railway.csv"
+FORECAST_DIR = ROOT / "data" / "Forecasting data"
+MODEL_DIR = ROOT / "models" / "forecasting"
+FORECAST_FILES = {
+    "Rides": "rides_forecast_next_month.csv",
+    "Revenue": "revenue_forecast_next_month.csv",
+    "Class demand": "class_demand_forecast_next_month.csv",
+}
+MODEL_FILES = {
+    "Rides": "rides_best_model.pkl",
+    "Revenue": "revenue_best_model.pkl",
+    "Class demand": "class_demand_best_model.pkl",
+}
+TRAINING_SKLEARN_VERSION = "1.6.1"
+FEATURE_COLUMNS = [
+    "is_weekend",
+    "is_bank_holiday",
+    "dow_0",
+    "dow_1",
+    "dow_2",
+    "dow_3",
+    "dow_4",
+    "dow_5",
+    "dow_6",
+]
+BANK_HOLIDAYS = {date(2024, 5, 6), date(2024, 5, 27)}
+REQUIRED_FORECAST_COLUMNS = {"journey_date", "group", "forecast", "lower", "upper"}
 
-st.set_page_config(page_title="Railway Refund Predictor", page_icon="🚆", layout="wide")
 
-st.markdown("""
+st.set_page_config(page_title="UK Train Rides Forecasts", page_icon="🚆", layout="wide")
+st.markdown(
+    """
     <style>
-    .stSelectbox, .stNumberInput, .stRadio {
-        transition: all 0.3s ease-in-out;
+    .stSelectbox, .stDateInput, .stButton {
+        transition: all 0.2s ease-in-out;
     }
     </style>
-""", unsafe_allow_html=True)
-
-st.title("🚆 Railway Ticket Refund Prediction System", anchor=False)
-st.markdown(
-    "A smooth interactive interface to input journey details and predict the likelihood of a **Refund Request**."
+    """,
+    unsafe_allow_html=True,
 )
-st.divider()
+st.title("🚆 UK Train Rides Forecasts", anchor=False)
+st.caption("May 2024 forecast viewer and optional saved-model predictions")
 
 
-@st.cache_resource
-def load_model_and_preprocessor(model_path: Path, cleaned_path: Path):
-    artifact = joblib.load(model_path)
-    if isinstance(artifact, dict):
-        model = artifact["model"]
-        threshold = float(artifact.get("threshold", 0.35))
-        expected_features = artifact.get("features", [])
-    else:
-        model = artifact
-        threshold = 0.35
-        expected_features = []
+def read_forecast(label: str) -> pd.DataFrame | None:
+    path = FORECAST_DIR / FORECAST_FILES[label]
+    if not path.is_file():
+        st.error(f"{label} forecast file is missing: `{path.relative_to(ROOT)}`")
+        return None
 
-    processor = build_preprocessor_pipeline()
-    if cleaned_path.exists():
-        ref_df = pd.read_csv(cleaned_path).drop(columns=DASHBOARD_ONLY_COLUMNS, errors="ignore")
-        processor.fit(ref_df)
+    try:
+        frame = pd.read_csv(path)
+    except Exception as exc:
+        st.error(f"Could not read the {label.lower()} forecast: {exc}")
+        return None
 
-    return model, processor, threshold, expected_features
+    missing = REQUIRED_FORECAST_COLUMNS - set(frame.columns)
+    if missing:
+        st.error(f"{label} forecast is missing columns: {', '.join(sorted(missing))}")
+        return None
+
+    frame = frame.copy()
+    frame["journey_date"] = pd.to_datetime(frame["journey_date"], errors="coerce")
+    for column in ("forecast", "lower", "upper"):
+        frame[column] = pd.to_numeric(frame[column], errors="coerce")
+    if frame[["journey_date", "forecast", "lower", "upper"]].isna().any().any():
+        st.error(f"{label} forecast contains invalid dates or numbers.")
+        return None
+    frame["group"] = frame["group"].astype(str)
+    return frame.sort_values(["journey_date", "group"])
 
 
-try:
-    model, processor, threshold, expected_features = load_model_and_preprocessor(
-        MODEL_PATH, CLEANED_DATA_PATH
+def format_value(value: float, price_units: bool = False) -> str:
+    suffix = " price units" if price_units else ""
+    return f"{value:,.2f}{suffix}"
+
+
+def daily_totals(frame: pd.DataFrame) -> pd.DataFrame:
+    return (
+        frame.groupby("journey_date", as_index=False)[["forecast", "lower", "upper"]]
+        .sum()
+        .sort_values("journey_date")
     )
-except Exception as e:
-    st.error(f"Failed to load model or initialize preprocessor: {e}")
-    st.stop()
 
 
-def build_raw_input(
-    purchase_dt: datetime,
-    journey_dt: datetime,
-    expected_arrival_t: time,
-    actual_arrival_dt: datetime,
-    purchase_type: str,
-    payment_method: str,
-    ticket_type: str,
-    price: float,
-    railcard: str,
-    departure_station: str,
-    arrival_destination: str,
-    journey_status: str,
-    reason_for_delay: str,
-) -> pd.DataFrame:
-    return pd.DataFrame([{
-        "Purchase Type": purchase_type,
-        "Payment Method": payment_method,
-        "Railcard": railcard,
-        "Ticket Type": ticket_type,
-        "Price": float(price),
-        "Departure Station": departure_station,
-        "Arrival Destination": arrival_destination,
-        "Arrival Time": expected_arrival_t.strftime("%H:%M:%S"),
-        "Actual Arrival Time": actual_arrival_dt.strftime("%H:%M:%S"),
-        "Journey Status": journey_status,
-        "Reason for Delay": reason_for_delay,
-        "Refund Request": 0,
-        "Purchase Datetime": purchase_dt.strftime("%Y-%m-%d %H:%M:%S"),
-        "Journey Datetime": journey_dt.strftime("%Y-%m-%d %H:%M:%S"),
-    }])
+def show_summary(frame: pd.DataFrame, price_units: bool = False) -> None:
+    total = float(frame["forecast"].sum())
+    average = float(frame["forecast"].mean())
+    best = frame.loc[frame["forecast"].idxmax()]
+    worst = frame.loc[frame["forecast"].idxmin()]
+    cols = st.columns(4)
+    cols[0].metric("May total", format_value(total, price_units))
+    cols[1].metric("Daily average", format_value(average, price_units))
+    cols[2].metric("Best day", best["journey_date"].strftime("%d %b"), format_value(float(best["forecast"]), price_units))
+    cols[3].metric("Worst day", worst["journey_date"].strftime("%d %b"), format_value(float(worst["forecast"]), price_units))
 
-def transform_for_model(
-    raw_df: pd.DataFrame, proc, feature_cols: list[str]
-) -> pd.DataFrame:
-    transformed = proc.transform(raw_df)
 
-    if hasattr(proc, "named_steps") and "preprocessor" in proc.named_steps:
-        col_names = list(proc.named_steps["preprocessor"].get_feature_names_out())
-    elif hasattr(proc, "get_feature_names_out"):
-        col_names = list(proc.get_feature_names_out())
-    else:
-        col_names = [f"col_{i}" for i in range(transformed.shape[1])]
+def show_chart(frame: pd.DataFrame) -> None:
+    chart = frame.set_index("journey_date")[["lower", "forecast", "upper"]]
+    st.line_chart(chart, y=["lower", "forecast", "upper"], height=280)
 
-    X_proc = pd.DataFrame(transformed, columns=col_names)
 
-    if "label__Refund Request" in X_proc.columns:
-        X_proc = X_proc.drop(columns=["label__Refund Request"])
+def show_standard_forecast(label: str, price_units: bool = False) -> None:
+    frame = read_forecast(label)
+    if frame is None:
+        return
+    daily = daily_totals(frame)
+    st.subheader(label)
+    show_summary(daily, price_units)
+    show_chart(daily)
+    st.dataframe(frame, hide_index=True, width="stretch")
 
-    if feature_cols:
-        missing_cols = [col for col in feature_cols if col not in X_proc.columns]
-        if missing_cols:
-            missing_df = pd.DataFrame(0.0, index=X_proc.index, columns=missing_cols)
-            X_proc = pd.concat([X_proc, missing_df], axis=1)
 
-        X_proc = X_proc[feature_cols]
+def show_class_forecast() -> None:
+    frame = read_forecast("Class demand")
+    if frame is None:
+        return
+    daily = daily_totals(frame)
+    st.subheader("Demand by ticket class")
+    st.caption("First Class and Standard are shown separately; combined totals summarize each date.")
+    show_summary(daily)
 
-    for col in X_proc.columns:
-        X_proc[col] = pd.to_numeric(X_proc[col], errors="coerce").astype(np.float64)
+    groups = sorted(frame["group"].unique())
+    cols = st.columns(len(groups))
+    for col, group in zip(cols, groups):
+        group_frame = frame.loc[frame["group"] == group]
+        with col:
+            st.markdown(f"**{group}**")
+            st.metric("May total", format_value(float(group_frame["forecast"].sum())))
+            st.metric("Daily average", format_value(float(group_frame["forecast"].mean())))
+            best = group_frame.loc[group_frame["forecast"].idxmax()]
+            worst = group_frame.loc[group_frame["forecast"].idxmin()]
+            st.metric("Best day", best["journey_date"].strftime("%d %b"), format_value(float(best["forecast"])))
+            st.metric("Worst day", worst["journey_date"].strftime("%d %b"), format_value(float(worst["forecast"])))
+            st.line_chart(
+                group_frame.set_index("journey_date")[["lower", "forecast", "upper"]],
+                y=["lower", "forecast", "upper"],
+                height=240,
+            )
 
-    return X_proc
+    st.dataframe(frame, hide_index=True, width="stretch")
 
-st.subheader("Ticket & Route Details", anchor=False)
 
-r1_col1, r1_col2, r1_col3, r1_col4 = st.columns(4)
-with r1_col1:
-    purchase_type = st.selectbox("Purchase Type", ["Online", "Station"])
-with r1_col2:
-    payment_method = st.selectbox("Payment Method", ["Contactless", "Credit Card", "Debit Card"])
-with r1_col3:
-    ticket_type = st.selectbox("Ticket Type", ["Advance", "Off-Peak", "Anytime"])
-with r1_col4:
-    price = st.number_input("Price (£)", min_value=1, value=25, step=1)
+def build_features(start: date, end: date) -> pd.DataFrame:
+    dates = pd.date_range(start=start, end=end, freq="D")
+    weekdays = dates.dayofweek
+    features = pd.DataFrame(
+        {
+            "is_weekend": (weekdays >= 5).astype(int),
+            "is_bank_holiday": [int(day.date() in BANK_HOLIDAYS) for day in dates],
+        },
+        index=dates,
+    )
+    for weekday in range(7):
+        features[f"dow_{weekday}"] = (weekdays == weekday).astype(int)
+    features.index.name = "journey_date"
+    return features[FEATURE_COLUMNS]
 
-rc_col1, rc_col2, _ = st.columns([1, 1.5, 1.5])
-with rc_col1:
-    has_railcard = st.radio("Railcard?", ["No", "Yes"], horizontal=True)
-with rc_col2:
-    if has_railcard == "Yes":
-        railcard = st.selectbox("Railcard Type", ["Adult", "Senior", "Disabled"])
-    else:
-        st.selectbox("Railcard Type", ["No Railcard"], disabled=True)
-        railcard = "No Railcard"
 
-st_col1, st_col2 = st.columns(2)
-ALL_STATIONS = [
-    "Birmingham New Street",
-    "Bristol Temple Meads",
-    "Cardiff Central",
-    "Coventry",
-    "Crewe",
-    "Didcot",
-    "Doncaster",
-    "Durham",
-    "Edinburgh Waverley",
-    "Leeds",
-    "Leicester",
-    "Liverpool Lime Street",
-    "London Euston",
-    "London Kings Cross",
-    "London Paddington",
-    "London St Pancras",
-    "London Waterloo",
-    "Manchester Piccadilly",
-    "Nottingham",
-    "Nuneaton",
-    "Oxford",
-    "Peterborough",
-    "Reading",
-    "Sheffield",
-    "Stafford",
-    "Swindon",
-    "Tamworth",
-    "Wakefield",
-    "Warrington",
-    "Wolverhampton",
-    "York"
-]
-
-with st_col1:
-    departure_station = st.selectbox("Departure Station", ALL_STATIONS, index=0)
-with st_col2:
-    arrival_options = [s for s in ALL_STATIONS if s != departure_station]
-    arrival_destination = st.selectbox("Arrival Destination", arrival_options, index=0)
+st.header("Part A · Forecast viewer")
+st.caption("Saved May forecasts, including the lower and upper forecast ranges.")
+show_standard_forecast("Rides")
+show_standard_forecast("Revenue", price_units=True)
+show_class_forecast()
 
 st.divider()
-
-st.subheader("Purchase & Journey Timings", anchor=False)
-
-t_col1, t_col2, t_col3, t_col4, t_col5 = st.columns(5)
-with t_col1:
-    purchase_date = st.date_input("Purchase Date", value=datetime(2024, 4, 15))
-with t_col2:
-    purchase_time = st.time_input("Purchase Time", value=time(10, 30))
-with t_col3:
-    journey_date = st.date_input("Journey Date", value=datetime(2024, 4, 20))
-with t_col4:
-    departure_time = st.time_input("Departure Time", value=time(14, 0))
-with t_col5:
-    expected_arrival_time = st.time_input("Expected Arrival", value=time(16, 15))
-
-purchase_datetime = datetime.combine(purchase_date, purchase_time)
-journey_datetime = datetime.combine(journey_date, departure_time)
-
-
-st.divider()
-
-st.subheader("Journey Status & Delays", anchor=False)
-
-delay_reasons_list = [
-    "Signal Failure", "Technical Issue", "Weather Conditions",
-    "Staff Shortage", "Traffic"
-]
-
-s_col1, s_col2, s_col3 = st.columns([1, 1.5, 1.5])
-
-with s_col1:
-    is_cancelled_input = st.radio("Cancelled?", ["No", "Yes"], horizontal=True)
-
-expected_arrival_dt = datetime.combine(journey_date, expected_arrival_time)
-if expected_arrival_dt < journey_datetime:
-    expected_arrival_dt += timedelta(days=1)
-
-if is_cancelled_input == "Yes":
-    journey_status = "Cancelled"
-    actual_arrival_dt = expected_arrival_dt
-    reason_for_delay = st.selectbox("Reason for Cancellation", delay_reasons_list)
-
-    with s_col2:
-        st.markdown("<div style='margin-top: 28px;'></div>", unsafe_allow_html=True)
-        st.info(f"Reason: **{reason_for_delay}**")
-
-    with s_col3:
-        st.markdown("<div style='margin-top: 28px;'></div>", unsafe_allow_html=True)
-        st.error("🚫 **Status:** Cancelled")
-
+st.header("Part B \u00b7 Live prediction")
+if sklearn.__version__ != TRAINING_SKLEARN_VERSION:
+    st.warning(
+        f"Models were trained with scikit-learn {TRAINING_SKLEARN_VERSION}; "
+        f"this machine uses {sklearn.__version__}. Predictions were checked against the forecast CSVs."
+    )
+missing_models = [name for name in MODEL_FILES.values() if not (MODEL_DIR / name).is_file()]
+if missing_models:
+    st.info(
+        "Live predictions are unavailable. Missing model file(s): "
+        + ", ".join(missing_models)
+        + ". The Part A forecast viewer remains available."
+    )
 else:
-    with s_col2:
-        sub_c1, sub_c2 = st.columns([1, 1.3])
-        with sub_c1:
-            delay_minutes = st.number_input("Delay (Mins)", min_value=0, value=0, step=5)
-        with sub_c2:
-            if delay_minutes > 0:
-                reason_for_delay = st.selectbox("Reason for Delay", delay_reasons_list)
-            else:
-                st.selectbox("Reason for Delay", ["No Delay"], disabled=True)
-                reason_for_delay = "No Delay"
+    date_cols = st.columns(2)
+    with date_cols[0]:
+        start_date = st.date_input("First date", value=date(2024, 5, 1))
+    with date_cols[1]:
+        end_date = st.date_input("Last date", value=date(2024, 5, 31))
 
-    actual_arrival_dt = expected_arrival_dt + timedelta(minutes=int(delay_minutes))
-    actual_arrival_display = actual_arrival_dt.strftime("%H:%M:%S")
-
-    with s_col3:
-        st.markdown("<div style='margin-top: 28px;'></div>", unsafe_allow_html=True)
-        if delay_minutes > 0:
-            journey_status = "Delayed"
-            st.warning(f"⚠️ **Status:** Delayed | **Arrival:** {actual_arrival_display}")
-        else:
-            journey_status = "On Time"
-            st.success(f"✅ **Status:** On Time | **Arrival:** {actual_arrival_display}")
-
-st.divider()
-
-if st.button("Predict Refund", type="primary", use_container_width=True):
-    if purchase_datetime > journey_datetime:
-        st.error("Logical Error: Purchase date and time cannot be after the journey departure time!")
-    else:
-        raw_input_df = build_raw_input(
-            purchase_dt=purchase_datetime,
-            journey_dt=journey_datetime,
-            expected_arrival_t=expected_arrival_time,
-            actual_arrival_dt=actual_arrival_dt,
-            purchase_type=purchase_type,
-            payment_method=payment_method,
-            ticket_type=ticket_type,
-            price=price,
-            railcard=railcard,
-            departure_station=departure_station,
-            arrival_destination=arrival_destination,
-            journey_status=journey_status,
-            reason_for_delay=reason_for_delay,
-        )
-
+    if start_date > end_date:
+        st.error("The first date must be on or before the last date.")
+    elif st.button("Run live prediction", type="primary"):
         try:
-            X_processed = transform_for_model(raw_input_df, processor, expected_features)
-            proba = float(model.predict_proba(X_processed)[0, 1])
-            pred = int(proba >= threshold)
+            features = build_features(start_date, end_date)
+            loaded = {name: joblib.load(MODEL_DIR / filename) for name, filename in MODEL_FILES.items()}
 
-            st.subheader("📊 Prediction Result")
-            m1, m2, m3 = st.columns(3)
-            m1.metric("Refund Probability", f"{proba * 100:.1f}%")
-            m2.metric("Decision Threshold", f"{threshold:.2f}")
-            m3.metric("Predicted Class", "1 (Refund Likely)" if pred == 1 else "0 (No Refund)")
+            def predict(name: str, group: str = "Total") -> pd.Series:
+                saved = loaded[name]
+                if not isinstance(saved, dict) or group not in saved:
+                    raise ValueError(f"{name} model does not contain the {group!r} estimator.")
+                model = saved[group].get("model")
+                if not callable(getattr(model, "predict", None)):
+                    raise ValueError(f"{name} {group} estimator has no predict method.")
+                if getattr(model, "n_features_in_", None) != len(FEATURE_COLUMNS):
+                    raise ValueError(f"{name} {group} estimator expects an unsupported feature count.")
+                values = model.predict(features)
+                if len(values) != len(features):
+                    raise ValueError(f"{name} {group} estimator returned an unexpected number of predictions.")
+                return pd.Series(values, index=features.index).round(1)
 
-            if pred == 1:
-                st.warning(
-                    f"🔔 **Likely Refund Request** (Probability ≥ Threshold)."
+            result = pd.DataFrame(index=features.index)
+            result.index.name = "journey_date"
+            result["Rides"] = predict("Rides")
+            result["Revenue"] = predict("Revenue")
+            result["First Class"] = predict("Class demand", "First Class")
+            result["Standard"] = predict("Class demand", "Standard")
+            if start_date < date(2024, 5, 1) or end_date > date(2024, 5, 31):
+                st.caption(
+                    "Outside May 2024, the model only knows the weekday pattern and the bank holidays it was trained with; "
+                    "far-away dates repeat the weekly pattern."
                 )
-            else:
-                st.success(
-                    f"✅ **No Refund Expected** (Probability < Threshold)."
-                )
-
-            with st.expander("Raw Input Sent to Preprocessor"):
-                st.dataframe(raw_input_df, use_container_width=True)
-
-            with st.expander("Processed Features Sent to Model"):
-                st.dataframe(X_processed, use_container_width=True)
-
-        except Exception as e:
-            st.error(f"Error type: {type(e).__name__} — {e}")
-            st.code(traceback.format_exc(), language="python")
+            st.dataframe(result.reset_index(), hide_index=True, width="stretch")
+            st.line_chart(result, height=320)
+        except Exception as exc:
+            st.error(f"Live predictions are unavailable: {exc}. The Part A forecast viewer remains available.")

@@ -3,12 +3,7 @@ pandas
 matplotlib
 seaborn
 scipy
-scikit-learn
-catboost
-imbalanced-learn
-lightgbm
-xgboost
+scikit-learn==1.6.1
+google-colab
 streamlit
 joblib
-jupyterlab
-google-colab

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from datetime import date
 from pathlib import Path
 
 import build_forecasting_features
@@ -42,11 +41,7 @@ def main() -> None:
         build_forecasting_features.write_csv(path, fields, feature_tables[key])
         print(f"Wrote {path} ({len(feature_tables[key])} rows)")
 
-    # May calendar generation can be re-enabled later when we forecast May 2024.
-    # It is deliberately not called from the main pipeline.
-    # TODO: re-enable and uncomment the following when needed:
-    # import build_modeling_datasets
-    # build_modeling_datasets.write_may_2024_calendar(FEATURE_DIR)
+    # May 2024 calendar generation is intentionally excluded from this pipeline.
 
     write_json(REPORT_DIR / "forecasting_features_validation.json", feature_report)
     if feature_report["failed_checks"]:

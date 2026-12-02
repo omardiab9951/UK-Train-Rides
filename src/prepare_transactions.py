@@ -11,10 +11,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 RAW_PATH = ROOT / "data" / "raw" / "railway.csv"
 
-def parse_datetime(value: str, fmt: str) -> datetime | None:
-    return datetime.strptime(value, fmt) if value else None
-
-
 def combine_rollover(journey_date: date, departure_clock: time, arrival_clock: time) -> datetime:
     """Combine a journey date and clock, rolling arrival into the next day."""
     arrival_date = journey_date + timedelta(days=1) if arrival_clock < departure_clock else journey_date
